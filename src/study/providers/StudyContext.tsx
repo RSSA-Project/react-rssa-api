@@ -1,4 +1,4 @@
-import React, { ReactNode, useContext, useEffect, useMemo } from 'react';
+import React, { ReactNode, useEffect, useMemo } from 'react';
 import { RssaClient } from '../../api';
 import { useParticipant } from '../../auth';
 import { StudyContext } from './internals/StudyContextInternals';
@@ -10,21 +10,31 @@ interface StudyProviderProps {
 		apiKeySecret: string;
 		studyId: string;
 	};
+	onUnauthorized?: () => void;
 	children: ReactNode;
 }
 
-export const StudyProvider: React.FC<StudyProviderProps> = ({ config, children }) => {
+export const StudyProvider: React.FC<StudyProviderProps> = ({ config, onUnauthorized, children }) => {
 	const { apiUrlBase, apiKeyId, apiKeySecret, studyId } = config;
-	const { jwt } = useParticipant();
+	const { jwt, setJwt } = useParticipant();
 
-	const studyApi = useMemo(
-		() => new RssaClient(apiUrlBase, apiKeyId, apiKeySecret, studyId),
-		[apiUrlBase, apiKeyId, apiKeySecret, studyId]
-	);
+	const studyApi = useMemo(() => {
+		const client = new RssaClient(apiUrlBase, apiKeyId, apiKeySecret, studyId);
+		client.setJwt(jwt);
+		return client;
+	}, [apiUrlBase, apiKeyId, apiKeySecret, studyId]);
+
+	if (studyApi.getJwt() !== jwt) {
+		studyApi.setJwt(jwt);
+	}
 
 	useEffect(() => {
-		studyApi.setJwt(jwt);
-	}, [jwt, studyApi]);
+		studyApi.setOnUnauthorized(() => {
+			setJwt(null);
+			onUnauthorized?.();
+		});
+		return () => studyApi.setOnUnauthorized(null);
+	}, [studyApi, setJwt, onUnauthorized]);
 
 	const value = useMemo(() => ({ studyApi }), [studyApi]);
 
